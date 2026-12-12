@@ -1,47 +1,19 @@
-// the app shell is cached so it opens without a connection; the page itself always tries the network first
-const CACHE = 'khareg-elnamat-1';
-
-self.addEventListener('install', function () {
-    self.skipWaiting();
+const PREFIX = 'company-app:';
+const CACHE = PREFIX + '1974b1074518';
+const PACKAGE = ["./app.css","./app.js","./hero-motion-poster-T2PKJXBD.png","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./index.html","./manifest.webmanifest","./p1-IQ25XKMR.png","./p2-QRRIFNGB.png","./p3-PUQSCC4Q.png","./p4-QSO3XVBB.png","./p5-IZCIUKMF.png","./p6-VQY3FTHZ.png","./p7-L5HCCMEY.png"];
+self.addEventListener('install', event => {
+    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PACKAGE)).then(() => self.skipWaiting()));
 });
-
-self.addEventListener('activate', function (event) {
-    event.waitUntil(
-        caches.keys().then(function (keys) {
-            return Promise.all(keys.filter(function (key) { return key !== CACHE; }).map(function (key) { return caches.delete(key); }));
-        }).then(function () { return self.clients.claim(); })
-    );
+self.addEventListener('activate', event => {
+    event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith(PREFIX) && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('fetch', function (event) {
-    const request = event.request;
-    if (request.method !== 'GET') return;
-    const url = new URL(request.url);
-    if (url.origin !== self.location.origin) return;
-
-    // the page and its manifest: network first, so a new build shows up, with the cached copy as the fallback
-    if (request.mode === 'navigate' || url.pathname.endsWith('manifest.webmanifest')) {
-        event.respondWith(
-            fetch(request).then(function (response) {
-                const copy = response.clone();
-                caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
-                return response;
-            }).catch(function () {
-                return caches.match(request).then(function (hit) { return hit || caches.match('index.html'); });
-            })
-        );
-        return;
-    }
-
-    // hashed assets never change: cache first
-    event.respondWith(
-        caches.match(request).then(function (hit) {
-            if (hit) return hit;
-            return fetch(request).then(function (response) {
-                const copy = response.clone();
-                caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
-                return response;
-            });
-        })
-    );
+self.addEventListener('fetch', event => {
+    const req = event.request;
+    if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
+    const fallback = async () => {
+        const cache = await caches.open(CACHE);
+        const found = await cache.match(req) || (req.mode === 'navigate' && await cache.match('./index.html'));
+        return found || Response.error();
+    };
+    event.respondWith(fetch(req).catch(fallback));
 });
